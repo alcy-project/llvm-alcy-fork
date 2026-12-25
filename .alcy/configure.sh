@@ -48,6 +48,12 @@ fi
 for tool_path in "$source_dir"/tools/*/; do
     [ -f "${tool_path}CMakeLists.txt" ] || continue
     tool_name=$(basename "$tool_path")
+    # The libLLVM shared library target lives under llvm-shlib, and
+    # tools/CMakeLists.txt gates it by LLVM_BUILD_LLVM_DYLIB itself;
+    # disabling it here would kill a requested dylib build.
+    if [ "$tool_name" = "llvm-shlib" ]; then
+        continue
+    fi
     # canonicalize_tool_name() in AddLLVM.cmake: '-' becomes '_', then upper case.
     tool_option=$(echo "$tool_name" | tr '[:lower:]-' '[:upper:]_')
     cmake_args+=("-DLLVM_TOOL_${tool_option}_BUILD=OFF")
