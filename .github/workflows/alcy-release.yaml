@@ -195,9 +195,13 @@ jobs:
           if [ "${{ matrix.dylib }}" = "true" ]; then
             # The LLVM build reads the runtimes installed above, so
             # the dylib and the shipped libc++ come from one build.
-            echo "LIBCXX_INCLUDE_DIR=$install_dir/include/c++/v1" >> "$GITHUB_ENV"
-            echo "LIBCXX_LIB_DIR=$install_dir/lib" >> "$GITHUB_ENV"
-            echo "LD_LIBRARY_PATH=$install_dir/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+            # CMake's compiler probes (e.g. CheckAtomic) run in scratch
+            # subdirectories, so a relative -isystem/-L resolved from the
+            # repository root would not find these headers or libraries.
+            install_dir_abs=$(cd "$install_dir" && pwd)
+            echo "LIBCXX_INCLUDE_DIR=$install_dir_abs/include/c++/v1" >> "$GITHUB_ENV"
+            echo "LIBCXX_LIB_DIR=$install_dir_abs/lib" >> "$GITHUB_ENV"
+            echo "LD_LIBRARY_PATH=$install_dir_abs/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
             exit 0
           fi
           echo "LIBCXX_INCLUDE_DIR=$LLVM_PATH/include/c++/v1" >> "$GITHUB_ENV"
