@@ -47,14 +47,19 @@ jobs:
             libcxx: true
             warning: true
             ccache: true
-            extra_args: ""
+            # The dylib and the shipped libc++ come from one install:
+            # the runtimes step below builds them before the LLVM
+            # build reads them.
+            dylib: true
+            extra_args: "-DLLVM_BUILD_LLVM_DYLIB=ON"
           - triple: aarch64-unknown-linux-gnu
             os: ubuntu-24.04-arm
             container: ""
             libcxx: true
             warning: true
             ccache: true
-            extra_args: ""
+            dylib: true
+            extra_args: "-DLLVM_BUILD_LLVM_DYLIB=ON"
           - triple: x86_64-unknown-linux-musl
             os: ubuntu-26.04
             container: alpine:latest
@@ -153,6 +158,29 @@ jobs:
           # so msiexec /a finishes in seconds.
           directory: ${{ runner.temp }}/llvm
 
+      # A shared libLLVM needs the shared libc++ it was built against,
+      # and the shipped libc++ must resolve its own dependencies
+      # (libc++abi, libunwind) from the install layout, which a runpath
+      # of $ORIGIN provides. The runtimes land in the same install
+      # before the LLVM build reads them, so the dylib and the shipped
+      # libc++ come from one build.
+      - name: Build and install the C++ runtime
+        if: matrix.dylib
+        run: |
+          if [ "${{ matrix.build_type }}" = "debug" ]; then
+            runtime_build_type="Debug"
+          else
+            runtime_build_type="Release"
+          fi
+          cmake -S ./runtimes -B "$build_dir-runtimes" -G Ninja \
+            -DCMAKE_BUILD_TYPE="$runtime_build_type" \
+            -DCMAKE_C_COMPILER="${{ matrix.cc }}" \
+            -DCMAKE_CXX_COMPILER="${{ matrix.cxx }}" \
+            -DCMAKE_INSTALL_PREFIX="$install_dir" \
+            -DCMAKE_INSTALL_RPATH="\$ORIGIN" \
+            -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi;libunwind"
+          ninja -C "$build_dir-runtimes" install
+
       # Point the build at the downloaded LLVM's libc++ instead of a
       # system one. Only entries that build against libc++ (all Linux
       # entries except musl, which has its own apk toolchain, and
@@ -164,6 +192,14 @@ jobs:
         if: runner.os == 'Linux' && matrix.libcxx
         shell: bash
         run: |
+          if [ "${{ matrix.dylib }}" = "true" ]; then
+            # The LLVM build reads the runtimes installed above, so
+            # the dylib and the shipped libc++ come from one build.
+            echo "LIBCXX_INCLUDE_DIR=$install_dir/include/c++/v1" >> "$GITHUB_ENV"
+            echo "LIBCXX_LIB_DIR=$install_dir/lib" >> "$GITHUB_ENV"
+            echo "LD_LIBRARY_PATH=$install_dir/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+            exit 0
+          fi
           echo "LIBCXX_INCLUDE_DIR=$LLVM_PATH/include/c++/v1" >> "$GITHUB_ENV"
           target_inc=$(compgen -G "$LLVM_PATH"/include/*linux*/c++/v1 | head -n 1 || true)
           if [[ -d "$target_inc" ]]; then
