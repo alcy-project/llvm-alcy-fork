@@ -231,6 +231,7 @@ jobs:
             build-base \
             ccache \
             zstd \
+            curl \
             tar \
             git \
             7zip \
