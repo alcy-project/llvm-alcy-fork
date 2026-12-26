@@ -86,7 +86,7 @@ jobs:
             container: ""
             libcxx: true
             warning: true
-            ccache: true
+            ccache: false
             extra_args: ""
           - triple: x86_64-pc-windows-msvc
             os: windows-2025-vs2026
