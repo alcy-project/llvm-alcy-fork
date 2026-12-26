@@ -273,6 +273,7 @@ jobs:
           # Keep a single entry per job. The default appends a timestamp, which
           # saves a new ~1 GiB snapshot on every run and evicts the older ones.
           append-timestamp: false
+          install: binary
           job-summary: ""
 
       - name: Verify WASM prerequisites
